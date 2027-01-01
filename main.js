@@ -793,13 +793,16 @@ function build3MF() {
       if (t[0] !== t[1] && t[1] !== t[2] && t[0] !== t[2]) tris.push(t);
     }
     id++;
-    objs.push(`<object id="${id}" name="${name}" type="model"><mesh><vertices>${verts.map((v) => `<vertex x="${v[0]}" y="${v[1]}" z="${v[2]}"/>`).join('')}</vertices><triangles>${tris.map((t) => `<triangle v1="${t[0]}" v2="${t[1]}" v3="${t[2]}"/>`).join('')}</triangles></mesh></object>`);
+    const ex = fil(color);
+    objs.push(`<object id="${id}" name="${name}" type="model" pid="100" pindex="${ex - 1}"><mesh><vertices>${verts.map((v) => `<vertex x="${v[0]}" y="${v[1]}" z="${v[2]}"/>`).join('')}</vertices><triangles>${tris.map((t) => `<triangle v1="${t[0]}" v2="${t[1]}" v3="${t[2]}"/>`).join('')}</triangles></mesh></object>`);
     if (x + sz.x > bed - gap && x > gap) { x = gap; y += rowH + gap; rowH = 0; }
     items.push(`<item objectid="${id}" transform="1 0 0 0 1 0 0 0 1 ${f(x)} ${f(y)} 0" printable="1"/>`);
-    cfg.push(`<object id="${id}"><metadata key="name" value="${name}"/><metadata key="extruder" value="${fil(color)}"/></object>`);
+    cfg.push(`<object id="${id}"><metadata key="name" value="${name}"/><metadata key="extruder" value="${ex}"/></object>`);
     x += sz.x + gap; rowH = Math.max(rowH, sz.y);
   }
-  const model = `<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><metadata name="Application">Drawer Generator</metadata><metadata name="BambuStudio:3mfVersion">1</metadata><resources>${objs.join('')}</resources><build>${items.join('')}</build></model>`;
+  // Standard 3MF colors (basematerials): slicers that do not recognize our Bambu-style metadata still read these.
+  const mats = `<basematerials id="100">${colors.map((c, i) => `<base name="Filament ${i + 1}" displaycolor="${c.toUpperCase()}"/>`).join('')}</basematerials>`;
+  const model = `<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><metadata name="Application">Drawer Generator</metadata><metadata name="BambuStudio:3mfVersion">1</metadata><resources>${mats}${objs.join('')}</resources><build>${items.join('')}</build></model>`;
   const files = {
     '[Content_Types].xml': strToU8('<?xml version="1.0" encoding="UTF-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>'),
     '_rels/.rels': strToU8('<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>'),
