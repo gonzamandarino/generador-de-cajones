@@ -10,7 +10,7 @@ import { Brush, Evaluator, SUBTRACTION, INTERSECTION, ADDITION, computeMeshVolum
 // ---------------------------------------------------------------- parameters
 const DEFAULTS = {
   width: 80, depth: 100, height: 40,
-  wall: 2, bottom: 2, front_t: 3, lip: 2, divider: 0,
+  wall: 2, bottom: 2, front_t: 4, lip: 2, divider: 0, join_w: 3, join_h: 1.6,
   handle_type: 'bar', handle_size: 30, handle_proj: 10,
   texture: 'ribs', tex_depth: 0.8, tex_pitch: 5,
   body_color: '#4a90d9', front_color: '#f2c14e', handle_color: '#222222', cab_color: '#c9ccd2',
@@ -25,6 +25,7 @@ const SIZE_CTRLS = [
   ['width', 'Width', 30, 300, 1], ['depth', 'Depth', 30, 300, 1], ['height', 'Height', 15, 150, 1],
   ['wall', 'Wall', 1, 6, 0.2], ['bottom', 'Bottom', 1, 6, 0.2], ['front_t', 'Front thickness', 2, 8, 0.2],
   ['lip', 'Front overhang', 0, 6, 0.5], ['divider', 'Inner divider (0 = none)', 0, 1, 1],
+  ['join_w', 'Front slide-lock width', 2, 6, 0.5], ['join_h', 'Front slide-lock height (0 = glue)', 0, 2.5, 0.2],
 ];
 const HANDLES = [
   ['none', 'None'], ['bar', 'Horizontal bar'], ['vbar', 'Vertical bar'], ['knob', 'Knob'],
@@ -285,6 +286,13 @@ function polyY(pts, y0, len) {
   g.translate(0, y0 + len, 0);  // now y ∈ [y0, y0+len]
   return g;
 }
+// 2D polygon (x,y) extruded along Z, covering z ∈ [z0, z0+len]
+function polyZ(pts, z0, len) {
+  const sh = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
+  const g = new THREE.ExtrudeGeometry(sh, { depth: len, bevelEnabled: false });
+  g.translate(0, 0, z0);
+  return g;
+}
 // Sutherland–Hodgman clipping of a polygon against a rectangle
 function clipRect(poly, x0, z0, x1, z1) {
   const edges = [
@@ -333,6 +341,32 @@ function railCenters() {
 }
 
 // ---------------------------------------------------------------- parts
+// ---- front <-> body slide-lock: two dovetail rails on the body slide into matching slots in the back of the front.
+// The front slides down from the top until the slot ends; a small bump clicks into a dimple to hold it. No glue needed.
+const JOIN_TOL = 0.2, JOIN_BUMP = 0.4;
+function joinParams() {
+  const { front_t, lip, width, height, wall, depth } = P, wb = P.join_w;
+  const rh = Math.min(P.join_h, front_t - 1.6);                 // rail height (leaves a skin on the front face)
+  const pw = wb + 3;                                            // width of the pillar that carries each rail
+  const xs = [lip + pw / 2, width - lip - pw / 2];              // rail centers (left, right)
+  const M = wb / 2 + rh + 2 * JOIN_TOL;                         // half-width of the slot at its widest
+  const bd = depth - front_t, bh = height - 2 * lip;
+  if (P.join_h <= 0 || rh < 0.8 || xs[0] - M < 0.6 || xs[1] - xs[0] < 2 * M + 2 || bd < wall + 14 || bh < 12) return null;
+  const bH = Math.max(0, Math.min(JOIN_BUMP, front_t - rh - JOIN_TOL - 1.0));
+  return { wb, rh, pw, xs, M, m: wb / 2 + JOIN_TOL, bH, ph: Math.min(8, bd - wall - 2), z0: lip, len: bh, zb: lip + 5 };
+}
+// dovetail rail profile (x,y): narrow at the body face (y = front_t), wider at the tip (45° flanks)
+function railProfile(xc, jp) {
+  const y = P.front_t, h = jp.wb / 2;
+  return [[xc - h, y + 0.3], [xc + h, y + 0.3], [xc + h, y], [xc + h + jp.rh, y - jp.rh], [xc - h - jp.rh, y - jp.rh], [xc - h, y]];
+}
+function bumpSpheres(jp) {
+  if (jp.bH < 0.2) return null;
+  const c = 1.0, R = (c * c + jp.bH * jp.bH) / (2 * jp.bH), R2 = R + 0.1;
+  return { R, R2, yTip: P.front_t - jp.rh, yCeil: P.front_t - jp.rh - JOIN_TOL };
+}
+const sphereAt = (r, x, y, z) => { const g = new THREE.SphereGeometry(r, 28, 18); g.translate(x, y, z); return g; };
+
 function buildBody() {
   const { width, depth, height, wall, bottom, front_t, lip } = P;
   const bw = width - 2 * lip, bh = height - 2 * lip, bd = depth - front_t;
@@ -354,6 +388,16 @@ function buildBody() {
     box(x0 + wall, y0 + bd - wall, z0 + bottom, iw, wall, wh), // back wall
   ];
   if (P.divider >= 1) parts.push(box(width / 2 - wall / 2, y0, z0 + bottom, wall, bd - wall, wh * 0.95));
+  const jp = joinParams();
+  if (jp) {
+    const sp = bumpSpheres(jp);
+    jp.xs.forEach((xc, i) => {
+      const px = i === 0 ? x0 : x0 + bw - jp.pw;
+      parts.push(box(px, y0, z0 + bottom, jp.pw, jp.ph, wh));                 // pillar on the inside of each wall
+      parts.push(polyZ(railProfile(xc, jp), z0, bh));                          // dovetail rail
+      if (sp) parts.push(sphereAt(sp.R, xc, sp.yTip - jp.bH + sp.R, jp.zb));   // locking bump
+    });
+  }
   return merge(parts);
 }
 
@@ -427,6 +471,15 @@ function buildFront() {
   if (h === 'finger') cut.push(cylY(cx, cz, -EPS, front_t * 0.7 + EPS, hs / 2, hs / 2, 48));
   if (h === 'cord') cut.push(cylY(cx, cz, -1, front_t + 2, 3, 3, 24));
   if (h === 'scoop') cut.push(cylY(cx, height, -1, front_t + 2, hs / 2, hs / 2, 48));
+  const jp = joinParams();
+  if (jp) {
+    const sp = bumpSpheres(jp), yb = front_t, yd = front_t - jp.rh - JOIN_TOL;
+    for (const xc of jp.xs) {
+      // slot: narrow mouth at the back face, widening 45° toward the front; open at the top, closed near the bottom
+      cut.push(polyZ([[xc - jp.m, yb + 1], [xc + jp.m, yb + 1], [xc + jp.m, yb], [xc + jp.M, yd], [xc - jp.M, yd], [xc - jp.m, yb]], jp.z0 - JOIN_TOL, height + 1 - (jp.z0 - JOIN_TOL)));
+      if (sp) cut.push(sphereAt(sp.R2, xc, yd - jp.bH + sp.R2, jp.zb));        // dimple for the bump
+    }
+  }
   return subtractAll(box(0, 0, 0, width, front_t, height), cut);
 }
 
@@ -864,7 +917,7 @@ function initThumbs() {
   const add = (kind, key, front, handle) => thumbState.items.push({ kind, key, front, handle });
   for (const [h] of HANDLES) {
     const d = HANDLE_DEFAULTS[h] || [30, 10];
-    const g = withSample({ width: 80, height: 40, front_t: 3, texture: 'none', handle_type: h, handle_size: d[0], handle_proj: d[1] },
+    const g = withSample({ width: 80, height: 40, front_t: 3, join_h: 0, texture: 'none', handle_type: h, handle_size: d[0], handle_proj: d[1] },
       () => ({ front: buildFront(), handle: buildHandle() }));
     for (const x of [g.front, g.handle]) x?.computeVertexNormals();
     add('handle', h, g.front, g.handle);
@@ -878,7 +931,7 @@ function initThumbs() {
     thumbState.items.push({ kind: 'base', key: b, front: cab, handle: s.base, lift: s.base ? 30 : 0 });
   }
   for (const [t] of TEXTURES) {
-    const f = withSample({ width: 80, height: 40, front_t: 3, texture: t, handle_type: 'none', tex_depth: 1, tex_pitch: 5 }, () => buildFront());
+    const f = withSample({ width: 80, height: 40, front_t: 3, join_h: 0, texture: t, handle_type: 'none', tex_depth: 1, tex_pitch: 5 }, () => buildFront());
     f.computeVertexNormals();
     add('texture', t, f, null);
   }
@@ -921,6 +974,6 @@ function connectorClearance() {
   return { sideClearance: P.conn_tol, tipClearance: 0.4, tongueTip: +Math.max(1.5, P.conn_d - 1.6 * h).toFixed(1) };
 }
 const meshVolume = (g) => computeMeshVolume(new THREE.Mesh(ni(g.clone())));
-window.__drawer = { P, rebuild, meshes, camera, controls, cabDims, frame, fitCheck, connectorClearance, group, meshVolume, connectors, build3MF };
+window.__drawer = { P, rebuild, meshes, camera, controls, cabDims, frame, fitCheck, connectorClearance, group, meshVolume, connectors, build3MF, joinParams, railProfile, polyZ, bumpSpheres, sphereAt };
 rebuild();
 setTimeout(startThumbs, 30);   // after the first draw, so loading is not delayed

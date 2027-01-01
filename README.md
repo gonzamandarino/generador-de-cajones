@@ -12,6 +12,7 @@ No install, no account and no server: everything runs in your browser.
   - *Single drawer*: body, front and handle as separate parts.
   - *Full cabinet*: an outer frame with a grid of openable drawers (1–4 columns, 1–6 rows).
 - **Drawer size**: width, depth, height, wall, bottom and front thickness, front overhang and an optional inner divider.
+- **Glue-free front**: the front is a separate part that slides onto two dovetail rails on the body and clicks into place with a small locking bump. The rails' width and height are adjustable, and setting the height to 0 gives a flat front that you glue on instead.
 - **11 handles**: none, horizontal bar, vertical bar, knob, two knobs, arch, cup, top tab, round finger pull, top-edge notch and cord hole. Each one has a size and projection slider.
 - **10 front textures**: smooth, vertical ribs, horizontal ribs, grid, dots, diamonds, hexagons, diagonals, waves and bricks, with adjustable relief depth and spacing.
 - **Guide rails**: 0–3 rails per drawer opening, with matching grooves under the drawer.
@@ -44,6 +45,7 @@ This is a personal project and it is still being tested.
 - The geometry is checked by volume comparisons and interference checks in code, but **nothing has been test-printed yet**. Clearances and the locking bump may need tuning.
 - The 3MF file follows Bambu Studio's layout, but **it has not been verified to open with colors in Bambu Studio** yet. If the colors do not show up, assign them by hand and please report it.
 - Some meshes have T-junctions from the boolean operations. Volumes are correct and slicers normally repair them.
+- The front's slide-lock has not been test-printed: the 0.2 mm clearance and the 0.4 mm bump may need tuning. The front slides in from the top, so it can also be lifted off.
 - Handles are separate parts that you glue to the front. Some of them (arch, cup) have overhangs.
 
 ## Run it locally
