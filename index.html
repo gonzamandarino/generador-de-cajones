@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Generador de cajones</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#14171c; --panel:#1d2128; --line:#2d333d; --txt:#e6e9ef; --mut:#8b94a3; --acc:#ffb703; }
+  * { box-sizing: border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--txt); font:14px/1.4 system-ui,Segoe UI,sans-serif; }
+  #app { display:grid; grid-template-columns: 320px 1fr; height:100%; }
+  #panel { background:var(--panel); border-right:1px solid var(--line); overflow-y:auto; padding:14px 16px 30px; }
+  h1 { font-size:16px; margin:0 0 12px; }
+  h2 { font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--mut); margin:18px 0 8px; border-top:1px solid var(--line); padding-top:12px; }
+  .row { display:grid; grid-template-columns: 1fr 64px; gap:4px 8px; align-items:center; margin:6px 0; }
+  .row label { grid-column:1 / -1; color:var(--mut); font-size:12px; display:flex; justify-content:space-between; }
+  .row input[type=range] { width:100%; accent-color:var(--acc); }
+  .row input[type=number] { width:100%; background:var(--bg); color:var(--txt); border:1px solid var(--line); border-radius:4px; padding:3px 5px; }
+  select { width:100%; background:var(--bg); color:var(--txt); border:1px solid var(--line); border-radius:4px; padding:6px; }
+  .colors { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; }
+  .colors label { font-size:12px; color:var(--mut); display:flex; flex-direction:column; gap:4px; }
+  .colors input { width:100%; height:34px; border:1px solid var(--line); background:none; padding:0; border-radius:4px; cursor:pointer; }
+  .chk { display:flex; gap:8px; align-items:center; margin:8px 0; color:var(--txt); }
+  button { background:var(--acc); color:#1a1300; border:0; border-radius:6px; padding:8px 10px; font-weight:600; cursor:pointer; }
+  button.sec { background:var(--bg); color:var(--txt); border:1px solid var(--line); }
+  button:hover { filter:brightness(1.1); }
+  .btns { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .btns .wide { grid-column:1 / -1; }
+  #view { position:relative; }
+  canvas { display:block; width:100%; height:100%; }
+  #info { position:absolute; left:12px; bottom:10px; color:var(--mut); font-size:12px; pointer-events:none; }
+  #busy { position:absolute; right:14px; top:12px; color:var(--acc); font-size:12px; opacity:0; transition:opacity .15s; }
+  #busy.on { opacity:1; }
+  .hint { color:var(--mut); font-size:12px; margin:6px 0 0; }
+  .carousel { margin:6px 0 8px; grid-column:1 / -1; min-width:0; max-width:100%; }
+  .car-head { display:flex; align-items:center; gap:6px; margin-bottom:6px; }
+  .car-title { flex:1; text-align:center; font-weight:600; color:var(--acc); font-size:13px; line-height:1.2; }
+  .car-title em { font-style:normal; color:var(--mut); font-weight:400; font-size:11px; margin-left:4px; }
+  button.car-btn { width:28px; height:28px; padding:0; border-radius:50%; background:var(--bg); color:var(--txt); border:1px solid var(--line); font-size:18px; line-height:1; }
+  button.car-btn:disabled { opacity:.3; cursor:default; filter:none; }
+  .car-track { display:flex; gap:8px; overflow-x:auto; scroll-snap-type:x proximity; padding:2px 2px 8px; scrollbar-width:none; cursor:grab; -webkit-overflow-scrolling:touch; }
+  .car-track::-webkit-scrollbar { display:none; }
+  .car-track.dragging { cursor:grabbing; scroll-snap-type:none; }
+  .car-track.dragging .tile { pointer-events:none; }
+  button.tile { flex:0 0 118px; scroll-snap-align:center; background:var(--bg); color:var(--txt); border:2px solid var(--line); border-radius:8px; padding:0; cursor:pointer; overflow:hidden; text-align:center; font-weight:500; display:flex; flex-direction:column; }
+  button.tile:hover { border-color:#5a6577; filter:none; }
+  button.tile.sel { border-color:var(--acc); background:#262009; }
+  button.tile .thumb { width:100%; aspect-ratio:4/3; background:#0f1216; display:block; }
+  button.tile .thumb img, button.tile .thumb svg { width:100%; height:100%; display:block; object-fit:cover; }
+  button.tile span { display:block; font-size:11px; padding:5px 3px 6px; line-height:1.2; flex:1; }
+  button.tile.sel span { color:var(--acc); font-weight:700; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="panel">
+    <h1>Generador de cajones</h1>
+    <div class="btns">
+      <button class="sec" id="random">🎲 Sorprendeme</button>
+      <button class="sec" id="reset">Restablecer</button>
+    </div>
+
+    <h2>Modo</h2>
+    <select id="mode">
+      <option value="cabinet">Cajonera completa (mueble + cajones)</option>
+      <option value="drawer">Solo un cajón</option>
+    </select>
+
+    <div id="cab_section">
+      <h2>Cajonera</h2>
+      <div id="cab_sliders"></div>
+      <div class="row"><label><span>Conexión entre módulos</span></label>
+        <select id="conn_type" style="grid-column:1 / -1"></select>
+      </div>
+      <div id="mod_sliders"></div>
+      <div class="row"><label><span>Base del mueble</span></label>
+        <select id="base_type" style="grid-column:1 / -1"></select>
+      </div>
+      <div id="base_sliders"></div>
+      <div class="row"><label><span>Cama de impresión</span></label>
+        <select id="bed" style="grid-column:1 / -1">
+          <option value="180">180 mm (A1 mini)</option>
+          <option value="256" selected>256 mm (A1, P1, X1)</option>
+          <option value="350">350 mm (H2D)</option>
+        </select>
+      </div>
+    </div>
+
+    <h2>Cajón (mm)</h2>
+    <div id="sizes"></div>
+
+    <h2>Picaporte</h2>
+    <select id="handle_type"></select>
+    <div id="handle_sliders"></div>
+
+    <h2>Textura del frente</h2>
+    <select id="texture"></select>
+    <div id="tex_sliders"></div>
+
+    <h2>Colores</h2>
+    <div class="colors">
+      <label>Mueble<input type="color" id="cab_color"></label>
+      <label>Base / patas<input type="color" id="base_color"></label>
+      <label>Cuerpo<input type="color" id="body_color"></label>
+      <label>Frente<input type="color" id="front_color"></label>
+      <label>Picaporte<input type="color" id="handle_color"></label>
+    </div>
+
+    <h2>Vista</h2>
+    <div class="row" id="open_row"><label><span>Cajones abiertos (%)</span><span id="v_open">30</span></label><input type="range" id="open" min="0" max="100" value="30"></div>
+    <div class="row"><label><span>Vista explotada</span><span id="v_explode">0</span></label><input type="range" id="explode" min="0" max="60" value="0"></div>
+
+    <h2>Exportar</h2>
+    <div class="btns"><button id="ex_3mf" class="wide">Exportar 3MF con color (Bambu Studio)</button></div>
+    <p class="hint">Un solo archivo con todas las piezas apoyadas para imprimir y un filamento asignado a cada color.</p>
+    <h3 style="margin:14px 0 6px;font-size:12px;opacity:.7">Piezas sueltas en STL</h3>
+    <label class="chk"><input type="checkbox" id="orient" checked> Orientar cada pieza para imprimir</label>
+    <div class="btns">
+      <button id="ex_cab" class="wide">Mueble (cajonera)</button>
+      <button id="ex_base" class="wide sec">Base / patas</button>
+      <button id="ex_body">Cuerpo</button>
+      <button id="ex_front">Frente</button>
+      <button id="ex_handle">Picaporte</button>
+      <button id="ex_all" class="sec">Las 3 piezas</button>
+    </div>
+    <p class="hint">Con "orientar" apagado, las piezas conservan su posición armada: Bambu Studio las puede cargar como un solo objeto con partes y asignás un filamento a cada una.</p>
+  </div>
+  <div id="view"><canvas id="c"></canvas><div id="busy">calculando…</div><div id="info"></div></div>
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "./node_modules/three/build/three.module.js",
+  "three/addons/": "./node_modules/three/examples/jsm/",
+  "three-mesh-bvh": "./node_modules/three-mesh-bvh/build/index.module.js",
+  "three-bvh-csg": "./node_modules/three-bvh-csg/build/index.module.js"
+} }
+</script>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
