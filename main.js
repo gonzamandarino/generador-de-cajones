@@ -5,9 +5,9 @@ import { zipSync, strToU8 } from 'three/addons/libs/fflate.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Brush, Evaluator, SUBTRACTION, INTERSECTION, ADDITION, computeMeshVolume } from 'three-bvh-csg';
 
-// Ejes (igual que drawer.scad): X = ancho, Y = profundidad (frente en Y=0, crece hacia +Y), Z = alto.
+// Axes (same as drawer.scad): X = width, Y = depth (front face at Y=0, grows toward +Y), Z = height.
 
-// ---------------------------------------------------------------- parámetros
+// ---------------------------------------------------------------- parameters
 const DEFAULTS = {
   width: 80, depth: 100, height: 40,
   wall: 2, bottom: 2, front_t: 3, lip: 2, divider: 0,
@@ -22,19 +22,19 @@ const DEFAULTS = {
 const P = { ...DEFAULTS };
 
 const SIZE_CTRLS = [
-  ['width', 'Ancho', 30, 300, 1], ['depth', 'Profundidad', 30, 300, 1], ['height', 'Alto', 15, 150, 1],
-  ['wall', 'Pared', 1, 6, 0.2], ['bottom', 'Fondo', 1, 6, 0.2], ['front_t', 'Grosor del frente', 2, 8, 0.2],
-  ['lip', 'Borde del frente', 0, 6, 0.5], ['divider', 'Divisor interno (0 = no)', 0, 1, 1],
+  ['width', 'Width', 30, 300, 1], ['depth', 'Depth', 30, 300, 1], ['height', 'Height', 15, 150, 1],
+  ['wall', 'Wall', 1, 6, 0.2], ['bottom', 'Bottom', 1, 6, 0.2], ['front_t', 'Front thickness', 2, 8, 0.2],
+  ['lip', 'Front overhang', 0, 6, 0.5], ['divider', 'Inner divider (0 = none)', 0, 1, 1],
 ];
 const HANDLES = [
-  ['none', 'Ninguno'], ['bar', 'Barra horizontal'], ['vbar', 'Barra vertical'], ['knob', 'Perilla'],
-  ['twin', 'Dos perillas'], ['arch', 'Arco'], ['cup', 'Cuenco'], ['tab', 'Lengüeta superior'],
-  ['finger', 'Hendidura redonda'], ['scoop', 'Muesca en borde superior'], ['cord', 'Agujero para cordón'],
+  ['none', 'None'], ['bar', 'Horizontal bar'], ['vbar', 'Vertical bar'], ['knob', 'Knob'],
+  ['twin', 'Two knobs'], ['arch', 'Arch'], ['cup', 'Cup'], ['tab', 'Top tab'],
+  ['finger', 'Round finger pull'], ['scoop', 'Top edge notch'], ['cord', 'Cord hole'],
 ];
 const TEXTURES = [
-  ['none', 'Lisa'], ['ribs', 'Estrías verticales'], ['hribs', 'Estrías horizontales'], ['grid', 'Cuadrícula'],
-  ['dots', 'Puntos'], ['diamonds', 'Rombos'], ['hex', 'Hexágonos'], ['diag', 'Diagonales'],
-  ['waves', 'Ondas'], ['bricks', 'Ladrillos'],
+  ['none', 'Smooth'], ['ribs', 'Vertical ribs'], ['hribs', 'Horizontal ribs'], ['grid', 'Grid'],
+  ['dots', 'Dots'], ['diamonds', 'Diamonds'], ['hex', 'Hexagons'], ['diag', 'Diagonals'],
+  ['waves', 'Waves'], ['bricks', 'Bricks'],
 ];
 
 // ---------------------------------------------------------------- UI
@@ -57,30 +57,30 @@ function addSlider(parent, key, label, min, max, step) {
   parent.appendChild(row);
 }
 SIZE_CTRLS.forEach((c) => addSlider($('sizes'), ...c));
-[['cols', 'Columnas', 1, 4, 1], ['rows', 'Filas (cajones apilados)', 1, 6, 1],
- ['cab_wall', 'Pared exterior del mueble', 2, 8, 0.5], ['gap', 'Separación entre frentes', 0.5, 4, 0.5],
- ['clear', 'Holgura del cajón (por lado)', 0.1, 1, 0.1], ['back_t', 'Fondo trasero', 2, 8, 0.5],
- ['rail_n', 'Rieles de guía por cajón (0 = sin)', 0, 3, 1], ['rail_w', 'Ancho de cada riel', 2, 8, 0.5]]
+[['cols', 'Columns', 1, 4, 1], ['rows', 'Rows (stacked drawers)', 1, 6, 1],
+ ['cab_wall', 'Cabinet outer wall', 2, 8, 0.5], ['gap', 'Gap between fronts', 0.5, 4, 0.5],
+ ['clear', 'Drawer clearance (per side)', 0.1, 1, 0.1], ['back_t', 'Back panel', 2, 8, 0.5],
+ ['rail_n', 'Guide rails per drawer (0 = none)', 0, 3, 1], ['rail_w', 'Rail width', 2, 8, 0.5]]
   .forEach((c) => addSlider($('cab_sliders'), ...c));
 const BASES = [
-  ['none', 'Sin base'], ['plinth', 'Zócalo (marco hueco)'], ['legs_round', 'Patas redondas'],
-  ['legs_taper', 'Patas redondas cónicas'], ['legs_square', 'Patas cuadradas'], ['legs_square_taper', 'Patas cuadradas cónicas'],
+  ['none', 'No base'], ['plinth', 'Plinth (hollow frame)'], ['legs_round', 'Round legs'],
+  ['legs_taper', 'Tapered round legs'], ['legs_square', 'Square legs'], ['legs_square_taper', 'Tapered square legs'],
 ];
-const CONNS = [['none', 'Sin conexión'], ['both', 'Machihembrado: arriba/abajo y costados'], ['vertical', 'Solo arriba/abajo'], ['sides', 'Solo costados']];
-addSlider($('mod_sliders'), 'conn_d', 'Ancho de la lengüeta', 5, 14, 0.5);
-addSlider($('mod_sliders'), 'conn_h', 'Altura de la lengüeta', 2, 5, 0.5);
-addSlider($('mod_sliders'), 'conn_tol', 'Holgura lengüeta/ranura', 0.1, 0.5, 0.05);
-addSlider($('mod_sliders'), 'conn_stop', 'Tope trasero (0 = sin tope)', 0, 8, 1);
-addSlider($('mod_sliders'), 'conn_bump', 'Resalte de traba (0 = sin)', 0, 1.2, 0.1);
-addSlider($('mod_sliders'), 'mod_x', 'Vista: módulos a lo ancho', 1, 4, 1);
-addSlider($('mod_sliders'), 'mod_z', 'Vista: módulos apilados', 1, 4, 1);
-addSlider($('base_sliders'), 'base_h', 'Altura de la base', 5, 80, 1);
-addSlider($('base_sliders'), 'base_inset', 'Retranqueo desde el borde', 0, 20, 1);
-addSlider($('base_sliders'), 'leg_size', 'Grosor de las patas', 8, 30, 1);
-addSlider($('handle_sliders'), 'handle_size', 'Tamaño del picaporte', 10, 120, 1);
-addSlider($('handle_sliders'), 'handle_proj', 'Cuánto sobresale', 4, 30, 1);
-addSlider($('tex_sliders'), 'tex_depth', 'Profundidad del relieve', 0.2, 1.5, 0.1);
-addSlider($('tex_sliders'), 'tex_pitch', 'Separación', 2, 15, 0.5);
+const CONNS = [['none', 'No connection'], ['both', 'Tongue & groove: top/bottom and sides'], ['vertical', 'Top/bottom only'], ['sides', 'Sides only']];
+addSlider($('mod_sliders'), 'conn_d', 'Tongue width', 5, 14, 0.5);
+addSlider($('mod_sliders'), 'conn_h', 'Tongue height', 2, 5, 0.5);
+addSlider($('mod_sliders'), 'conn_tol', 'Tongue/groove clearance', 0.1, 0.5, 0.05);
+addSlider($('mod_sliders'), 'conn_stop', 'Rear stop (0 = none)', 0, 8, 1);
+addSlider($('mod_sliders'), 'conn_bump', 'Locking bump (0 = none)', 0, 1.2, 0.1);
+addSlider($('mod_sliders'), 'mod_x', 'Preview: modules side by side', 1, 4, 1);
+addSlider($('mod_sliders'), 'mod_z', 'Preview: stacked modules', 1, 4, 1);
+addSlider($('base_sliders'), 'base_h', 'Base height', 5, 80, 1);
+addSlider($('base_sliders'), 'base_inset', 'Inset from edge', 0, 20, 1);
+addSlider($('base_sliders'), 'leg_size', 'Leg thickness', 8, 30, 1);
+addSlider($('handle_sliders'), 'handle_size', 'Handle size', 10, 120, 1);
+addSlider($('handle_sliders'), 'handle_proj', 'Projection', 4, 30, 1);
+addSlider($('tex_sliders'), 'tex_depth', 'Relief depth', 0.2, 1.5, 0.1);
+addSlider($('tex_sliders'), 'tex_pitch', 'Spacing', 2, 15, 0.5);
 
 function fillSelect(id, list, key) {
   const el = $(id);
@@ -88,7 +88,7 @@ function fillSelect(id, list, key) {
   el.value = P[key];
   el.addEventListener('change', () => { P[key] = el.value; schedule(); });
 }
-// tamaño y saliente recomendados para cada picaporte [tamaño, saliente]
+// recommended size and projection for each handle [size, projection]
 const HANDLE_DEFAULTS = {
   bar: [30, 10], vbar: [25, 10], knob: [20, 14], twin: [40, 12], arch: [30, 10],
   cup: [30, 12], tab: [30, 10], finger: [25, 10], scoop: [30, 10], cord: [30, 10],
@@ -102,16 +102,16 @@ $('handle_type').addEventListener('change', applyHandleDefaults);
 fillSelect('texture', TEXTURES, 'texture');
 fillSelect('base_type', BASES, 'base_type');
 fillSelect('conn_type', CONNS, 'conn_type');
-// ---------------------------------------------------------------- selectores visuales
-// Los <select> quedan ocultos como "estado"; cada opción se muestra como una tarjeta con su dibujo.
+// ---------------------------------------------------------------- visual pickers
+// The <select> elements stay hidden as "state"; each option is shown as a card with its picture.
 const pickers = {};
-// Cada selector es un carrusel: una tira horizontal que se desplaza (flechas, arrastre o gesto táctil) y muestra la opción elegida arriba.
+// Each picker is a carousel: a horizontal strip that scrolls (arrows, drag or touch) and shows the chosen option on top.
 function makePicker(selectId, list) {
   const sel = $(selectId); sel.style.display = 'none';
   const car = document.createElement('div'); car.className = 'carousel';
   const head = document.createElement('div'); head.className = 'car-head';
-  const prev = document.createElement('button'); prev.type = 'button'; prev.className = 'car-btn'; prev.textContent = '‹'; prev.title = 'Anterior';
-  const next = document.createElement('button'); next.type = 'button'; next.className = 'car-btn'; next.textContent = '›'; next.title = 'Siguiente';
+  const prev = document.createElement('button'); prev.type = 'button'; prev.className = 'car-btn'; prev.textContent = '‹'; prev.title = 'Previous';
+  const next = document.createElement('button'); next.type = 'button'; next.className = 'car-btn'; next.textContent = '›'; next.title = 'Next';
   const title = document.createElement('div'); title.className = 'car-title';
   head.append(prev, title, next);
   const track = document.createElement('div'); track.className = 'car-track';
@@ -127,7 +127,7 @@ function makePicker(selectId, list) {
     b.onclick = () => { if (dragged) return; sel.value = v; sel.dispatchEvent(new Event('change')); };
     track.append(b); tiles[v] = { b, th };
   }
-  const step = () => (tiles[order[0]].b.offsetWidth + 8) * 2;                  // las flechas avanzan de a dos tarjetas
+  const step = () => (tiles[order[0]].b.offsetWidth + 8) * 2;                  // arrows advance two cards at a time
   const updateArrows = () => {
     prev.disabled = track.scrollLeft <= 1;
     next.disabled = track.scrollLeft >= track.scrollWidth - track.clientWidth - 1;
@@ -135,7 +135,7 @@ function makePicker(selectId, list) {
   prev.onclick = () => track.scrollBy({ left: -step(), behavior: 'smooth' });
   next.onclick = () => track.scrollBy({ left: step(), behavior: 'smooth' });
   track.addEventListener('scroll', updateArrows, { passive: true });
-  // arrastrar con el mouse
+  // drag with the mouse
   let down = null;
   track.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') down = { x: e.clientX, left: track.scrollLeft }; dragged = false; });
   addEventListener('pointermove', (e) => {
@@ -156,7 +156,7 @@ function makePicker(selectId, list) {
     updateArrows();
   };
   sel.addEventListener('change', () => refresh(true)); refresh(false);
-  requestAnimationFrame(() => refresh(false));                                  // una vez que ya hay medidas
+  requestAnimationFrame(() => refresh(false));                                  // once measurements exist
   return (pickers[selectId] = { tiles, refresh });
 }
 makePicker('handle_type', HANDLES);
@@ -164,7 +164,7 @@ makePicker('texture', TEXTURES);
 makePicker('conn_type', CONNS);
 makePicker('base_type', BASES);
 
-// iconos de la conexión entre módulos (la lengüeta en color de acento)
+// module connection icons (the tongue in the accent color)
 const ICON_BLOCK = 'fill="#3a4250" stroke="#8b94a3" stroke-width="1.2"', ICON_TONGUE = 'fill="#ffb703" stroke="#ffb703" stroke-width="1" stroke-linejoin="round"';
 const rect = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" ${ICON_BLOCK}/>`;
 const tongue = (pts) => `<polygon points="${pts}" ${ICON_TONGUE}/>`;
@@ -244,9 +244,9 @@ const mats = {
 };
 function applyColors() {
   mats.base.color.set(P.base_color); mats.cabinet.color.set(P.cab_color); mats.body.color.set(P.body_color); mats.front.color.set(P.front_color); mats.handle.color.set(P.handle_color);
-  if (thumbState) scheduleThumbs();    // las miniaturas usan los colores actuales
+  if (thumbState) scheduleThumbs();    // thumbnails use the current colors
 }
-var thumbState = null;               // var: se consulta antes de que termine de cargar el módulo
+var thumbState = null;               // var: it is read before the module finishes loading
 applyColors();
 const group = new THREE.Group(); scene.add(group);
 const meshes = { body: null, front: null, handle: null };
@@ -258,18 +258,18 @@ function resize() {
 addEventListener('resize', resize); resize();
 (function loop() { controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop); })();
 
-// ---------------------------------------------------------------- helpers geométricos
+// ---------------------------------------------------------------- geometry helpers
 const EPS = 0.01;
 const ni = (g) => { const n = g.index ? g.toNonIndexed() : g; n.deleteAttribute('uv'); return n; };
 const merge = (gs) => mergeGeometries(gs.map(ni), false);
 
-// caja con esquina mínima en (x,y,z)
+// box with minimum corner at (x,y,z)
 function box(x, y, z, w, d, h) {
   const g = new THREE.BoxGeometry(w, d, h);
   g.translate(x + w / 2, y + d / 2, z + h / 2);
   return g;
 }
-// cilindro con eje Y, desde y0 hasta y0+len, centrado en (cx, cz)
+// cylinder along Y, from y0 to y0+len, centered at (cx, cz)
 function cylY(cx, cz, y0, len, r1, r2 = r1, seg = 32, rotY = 0) {
   // CylinderGeometry(radiusTop(+Y), radiusBottom(-Y))
   const g = new THREE.CylinderGeometry(r2, r1, len, seg);
@@ -277,15 +277,15 @@ function cylY(cx, cz, y0, len, r1, r2 = r1, seg = 32, rotY = 0) {
   g.translate(cx, y0 + len / 2, cz);
   return g;
 }
-// polígono 2D (x,z) extruido a lo largo de Y, cubriendo y ∈ [y0, y0+len]
+// 2D polygon (x,z) extruded along Y, covering y ∈ [y0, y0+len]
 function polyY(pts, y0, len) {
   const s = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, z)));
   const g = new THREE.ExtrudeGeometry(s, { depth: len, bevelEnabled: false });
-  g.rotateX(Math.PI / 2);       // shape.y -> z, extrusión hacia -Y
-  g.translate(0, y0 + len, 0);  // ahora y ∈ [y0, y0+len]
+  g.rotateX(Math.PI / 2);       // shape.y -> z, extrusion toward -Y
+  g.translate(0, y0 + len, 0);  // now y ∈ [y0, y0+len]
   return g;
 }
-// recorte Sutherland–Hodgman de un polígono contra un rectángulo
+// Sutherland–Hodgman clipping of a polygon against a rectangle
 function clipRect(poly, x0, z0, x1, z1) {
   const edges = [
     [(p) => p[0] >= x0, (a, b) => { const t = (x0 - a[0]) / (b[0] - a[0]); return [x0, a[1] + t * (b[1] - a[1])]; }],
@@ -317,13 +317,13 @@ function subtractAll(base, cutters) {
   return r.geometry;
 }
 
-// ---------------------------------------------------------------- rieles
-// Dos o más "lengüetas" en el piso de cada hueco del mueble, que entran en ranuras bajo el cajón.
-// Guían el cajón de costado y lo apoyan sobre una superficie mínima (menos roce).
+// ---------------------------------------------------------------- rails
+// Two or more "ribs" on the floor of each cabinet opening, which fit into grooves under the drawer.
+// They guide the drawer sideways and support it on a minimal surface (less friction).
 function railGrooveDepth() {
-  return Math.max(0, Math.min(1.2, P.bottom - 0.8));   // deja al menos 0,8 mm de piso en el cajón
+  return Math.max(0, Math.min(1.2, P.bottom - 0.8));   // leaves at least 0.8 mm of floor in the drawer
 }
-// posiciones X de los rieles, relativas al origen del cajón (esquina del frente)
+// X positions of the rails, relative to the drawer origin (front corner)
 function railCenters() {
   const ow = P.width - 2 * P.lip + 2 * P.clear;
   const start = P.lip - P.clear;
@@ -332,13 +332,13 @@ function railCenters() {
   return c;
 }
 
-// ---------------------------------------------------------------- piezas
+// ---------------------------------------------------------------- parts
 function buildBody() {
   const { width, depth, height, wall, bottom, front_t, lip } = P;
   const bw = width - 2 * lip, bh = height - 2 * lip, bd = depth - front_t;
   const x0 = lip, z0 = lip, y0 = front_t;
   const iw = bw - 2 * wall, wh = bh - bottom;
-  // ranuras en la cara inferior donde entran los rieles del mueble
+  // grooves on the underside where the cabinet rails fit
   const useRails = P.mode === 'cabinet' && P.rail_n > 0;
   const gd = railGrooveDepth();
   let floor = box(x0, y0, z0, bw, bd, bottom);
@@ -348,10 +348,10 @@ function buildBody() {
     floor = subtractAll(floor, [merge(grooves)]);
   }
   const parts = [
-    floor,                                                   // fondo
-    box(x0, y0, z0 + bottom, wall, bd, wh),                  // pared izquierda
-    box(x0 + bw - wall, y0, z0 + bottom, wall, bd, wh),      // pared derecha
-    box(x0 + wall, y0 + bd - wall, z0 + bottom, iw, wall, wh), // trasera
+    floor,                                                   // bottom
+    box(x0, y0, z0 + bottom, wall, bd, wh),                  // left wall
+    box(x0 + bw - wall, y0, z0 + bottom, wall, bd, wh),      // right wall
+    box(x0 + wall, y0 + bd - wall, z0 + bottom, iw, wall, wh), // back wall
   ];
   if (P.divider >= 1) parts.push(box(width / 2 - wall / 2, y0, z0 + bottom, wall, bd - wall, wh * 0.95));
   return merge(parts);
@@ -361,7 +361,7 @@ function textureCutters() {
   const { width: W, height: H, tex_depth: d, tex_pitch: p, texture: t } = P;
   const g = p / 2, m = 3, cs = [];
   const x1 = W - m, z1 = H - m;
-  const X = (x, w) => (a) => a; // (reservado)
+  const X = (x, w) => (a) => a; // (reserved)
   if (t === 'ribs')
     for (let x = m; x <= x1 - g; x += p) cs.push(box(x, -EPS, m, g, d + EPS, H - 2 * m));
   else if (t === 'hribs')
@@ -430,7 +430,7 @@ function buildFront() {
   return subtractAll(box(0, 0, 0, width, front_t, height), cut);
 }
 
-// perilla con cabeza redondeada: base plana contra el frente, sin voladizos
+// knob with a rounded head: flat base against the front, no overhangs
 function knobGeo(cx, cz, diameter, height) {
   const r = diameter / 2, dome = Math.min(r * 0.8, height * 0.6);
   const pts = [new THREE.Vector2(0, 0), new THREE.Vector2(r, 0)];
@@ -439,8 +439,8 @@ function knobGeo(cx, cz, diameter, height) {
     const a = (i / steps) * (Math.PI / 2);
     pts.push(new THREE.Vector2(r * Math.cos(a), height - dome + dome * Math.sin(a)));
   }
-  const g = new THREE.LatheGeometry(pts, 40);   // eje Y, base en y=0, punta en y=height
-  g.rotateX(Math.PI);                            // la punta apunta hacia -Y
+  const g = new THREE.LatheGeometry(pts, 40);   // Y axis, base at y=0, tip at y=height
+  g.rotateX(Math.PI);                            // the tip points toward -Y
   g.translate(cx, 0, cz);
   return ni(g);
 }
@@ -449,11 +449,11 @@ function buildHandle() {
   const { width, height, handle_type: h, handle_size: hs, handle_proj: pr } = P;
   const cx = width / 2, cz = height / 2;
   if (h === 'bar' || h === 'vbar') {
-    // barra redonda sobre dos postes redondos
+    // round bar on two round posts
     const rb = 3.5, rp = 3;
     const len = Math.min(hs, (h === 'bar' ? width : height) - 8);
-    const bar = new THREE.CylinderGeometry(rb, rb, len, 32);          // eje Y
-    bar.rotateZ(h === 'bar' ? Math.PI / 2 : 0);                       // horizontal (X) o vertical (Z)
+    const bar = new THREE.CylinderGeometry(rb, rb, len, 32);          // Y axis
+    bar.rotateZ(h === 'bar' ? Math.PI / 2 : 0);                       // horizontal (X) or vertical (Z)
     if (h === 'vbar') bar.rotateX(Math.PI / 2);
     bar.translate(cx, -pr + rb, cz);
     let acc = brush(bar);
@@ -472,7 +472,7 @@ function buildHandle() {
   if (h === 'arch') {
     const R = hs / 2, r = 3;
     const g = new THREE.TorusGeometry(R, r, 16, 48, Math.PI);
-    g.rotateZ(Math.PI);                 // el arco va hacia -Y
+    g.rotateZ(Math.PI);                 // the arch goes toward -Y
     g.scale(1, Math.max(0.2, (pr - r) / R), 1);
     g.translate(cx, 0, cz);
     return ni(g);
@@ -491,14 +491,14 @@ function buildHandle() {
     const H = height, w = Math.min(hs, width - 6);
     const s = new THREE.Shape([[0, H - 6], [-pr, H - 3], [-pr, H], [0, H]].map(([y, z]) => new THREE.Vector2(-z, y)));
     const g = new THREE.ExtrudeGeometry(s, { depth: w, bevelEnabled: false });
-    g.rotateY(Math.PI / 2);             // shape.x -> -z', extrusión -> +x
+    g.rotateY(Math.PI / 2);             // shape.x -> -z', extrusion -> +x
     g.translate(cx - w / 2, 0, 0);
     return ni(g);
   }
-  return null; // none / finger / scoop / cord: sin pieza agregada
+  return null; // none / finger / scoop / cord: no added part
 }
 
-// ---------------------------------------------------------------- reconstrucción
+// ---------------------------------------------------------------- rebuild
 let timer = null, building = false, again = false;
 function schedule() { clearTimeout(timer); $('busy').classList.add('on'); timer = setTimeout(rebuild, 120); }
 
@@ -513,14 +513,14 @@ function rebuild() {
       if (meshes[k]) { meshes[k].geometry.dispose(); meshes[k] = null; }
       const g = geos[k]; if (!g) continue;
       g.computeVertexNormals();
-      meshes[k] = new THREE.Mesh(g, mats[k]);   // pieza "maestra": no se dibuja, sirve para exportar
+      meshes[k] = new THREE.Mesh(g, mats[k]);   // "master" piece: not drawn, used for export
     }
     buildScene();
     const ms = Math.round(performance.now() - t0);
     const d = cabDims();
     $('info').textContent = cab
-      ? `Mueble ${d.W.toFixed(0)} × ${d.D.toFixed(0)} × ${d.H.toFixed(0)} mm · ${P.cols * P.rows} cajones · ${ms} ms` + (Math.max(d.W, d.D, d.H) > P.bed ? '  ⚠ no entra en la cama de ' + P.bed + ' mm' : '')
-      : `Cajón ${P.width} × ${P.depth} × ${P.height} mm · ${ms} ms`;
+      ? `Cabinet ${d.W.toFixed(0)} × ${d.D.toFixed(0)} × ${d.H.toFixed(0)} mm · ${P.cols * P.rows} drawers · ${ms} ms` + (Math.max(d.W, d.D, d.H) > P.bed ? '  ⚠ does not fit the ' + P.bed + ' mm bed' : '')
+      : `Drawer ${P.width} × ${P.depth} × ${P.height} mm · ${ms} ms`;
     if (needFrame) frame();
   } catch (e) {
     console.error(e); $('info').textContent = 'Error: ' + e.message;
@@ -529,7 +529,7 @@ function rebuild() {
   if (again) { again = false; schedule(); }
 }
 
-// ---- mueble: medidas derivadas del cajón
+// ---- cabinet: dimensions derived from the drawer
 function cabDims() {
   const px = P.width + P.gap, pz = P.height + P.gap;
   const slack = 1;
@@ -538,11 +538,11 @@ function cabDims() {
     W: 2 * P.cab_wall + P.cols * px,
     H: 2 * P.cab_wall + P.rows * pz,
     D: (P.depth - P.front_t) + slack + P.back_t,
-    ow: P.width - 2 * P.lip + 2 * P.clear,    // hueco por cajón
+    ow: P.width - 2 * P.lip + 2 * P.clear,    // opening per drawer
     oh: P.height - 2 * P.lip + 2 * P.clear,
   };
 }
-const CAB_Y = () => P.front_t + 0.2;   // la cara del mueble queda justo detrás de los frentes
+const CAB_Y = () => P.front_t + 0.2;   // the cabinet face sits right behind the fronts
 
 function buildCabinet() {
   const d = cabDims();
@@ -555,7 +555,7 @@ function buildCabinet() {
   }
   let cabGeo = subtractAll(block, [merge(holes)]);
   if (P.rail_n > 0) {
-    const rh = P.clear + railGrooveDepth();          // el riel apoya el cajón: altura = holgura + profundidad de ranura
+    const rh = P.clear + railGrooveDepth();          // the rail supports the drawer: height = clearance + groove depth
     const rails = [];
     for (let i = 0; i < P.cols; i++) for (let j = 0; j < P.rows; j++) {
       const oz = P.cab_wall + j * d.pz + P.gap / 2 + P.lip - P.clear;
@@ -564,8 +564,8 @@ function buildCabinet() {
     }
     cabGeo = csg(brush(cabGeo), brush(merge(rails)), ADDITION).geometry;
   }
-  // conectores modulares: clavijas arriba y a la derecha, huecos abajo y a la izquierda.
-  // Todos los módulos son idénticos, así que cualquier cajonera encaja sobre / al lado de otra igual.
+  // modular connectors: tongues on top and right, grooves on bottom and left.
+  // All modules are identical, so any cabinet fits on top of / next to another one.
   const c = connectors(d);
   if (c) {
     cabGeo = csg(brush(cabGeo), brush(merge(c.sockets)), SUBTRACTION).geometry;
@@ -576,27 +576,27 @@ function buildCabinet() {
   return cabGeo;
 }
 
-// espesor de pared disponible para los huecos (arriba/abajo/costados)
+// wall thickness available for the grooves (top/bottom/sides)
 const plateT = () => P.cab_wall + P.gap / 2 + P.lip - P.clear;
 const connH = () => Math.max(0, Math.min(P.conn_h, plateT() - 1.4));
 function connectors(d) {
   const kind = P.conn_type;
   const h = connH();
   if (kind === 'none' || h < 1) return null;
-  // Machihembrado: lengüetas trapezoidales (arriba y a la derecha) y ranuras iguales con holgura (abajo y a la izquierda).
-  // Corren de adelante hacia atrás, o sea, en el eje de impresión: salen sin soportes y sin voladizos.
-  // El módulo nuevo entra deslizando desde ATRÁS; la ranura termina cerrada a `conn_stop` mm del fondo y hace de tope.
+  // Tongue and groove: trapezoidal tongues (top and right) and matching grooves with clearance (bottom and left).
+  // They run front to back, i.e. along the print axis: no supports and no overhangs.
+  // The new module slides in from the BACK; the groove ends closed `conn_stop` mm from the end and acts as a stop.
   const bw = P.conn_d, tol = P.conn_tol, EMB = 0.3, depth = h + 0.4;
-  const tw = Math.max(1.5, bw - 1.6 * h);                      // ancho de la punta (flancos a ~39°, autocentrantes)
+  const tw = Math.max(1.5, bw - 1.6 * h);                      // tip width (flanks at ~39°, self-centering)
   const stop = P.conn_stop;
-  const tLen = d.D - stop;                                      // largo de la lengüeta (de y=0 a y=D-stop)
+  const tLen = d.D - stop;                                      // tongue length (from y=0 to y=D-stop)
   const tongues = [], grooves = [];
-  const gLen = stop > 0 ? tLen + 1 : d.D + 2;                   // sin tope: ranura pasante
-  // polígono (x,z) de una lengüeta con su base en `base` hacia `dir`; (cx, cz) es el centro en el plano de la cara
+  const gLen = stop > 0 ? tLen + 1 : d.D + 2;                   // no stop: through groove
+  // (x,z) polygon of a tongue with its base at `base` toward `dir`; (cx, cz) is the center in the face plane
   const tri = (cx, cz, face, axis, dir, grow, emb) => {
-    // axis 'z': lengüeta sobre cara horizontal en z=face; axis 'x': sobre cara vertical en x=face. `grow` agranda por la holgura
+    // axis 'z': tongue on a horizontal face at z=face; axis 'x': on a vertical face at x=face. `grow` enlarges by the clearance
     const b = bw / 2 + grow, t = tw / 2 + grow, hh = (grow ? depth : h);
-    const a0 = face - dir * emb, a1 = face + dir * hh;          // de la base hacia la punta (con `emb` metido en el cuerpo)
+    const a0 = face - dir * emb, a1 = face + dir * hh;          // from base to tip (with `emb` sunk into the body)
     return axis === 'z'
       ? [[cx - b, a0], [cx + b, a0], [cx + t, a1], [cx - t, a1]]
       : [[a0, cz - b], [a0, cz + b], [a1, cz + t], [a1, cz - t]];
@@ -615,14 +615,14 @@ function connectors(d) {
       grooves.push(polyY(tri(0, cz, 0, 'x', 1, tol, EPS), -1, gLen));
     }
   }
-  // Resalte de traba: una bolita sobre cada lengüeta, cerca de su extremo, que cae en un hoyito del techo de la ranura
-  // justo cuando el módulo llega al tope. Hace "clic" y evita que se deslice hacia atrás.
+  // Locking bump: a small dome on each tongue, near its end, that drops into a dimple in the groove ceiling
+  // just as the module reaches the stop. It clicks in and keeps the module from sliding back.
   const bumps = [], dimples = [];
-  const bH = Math.max(0, Math.min(P.conn_bump, plateT() - 0.8 - depth - 0.2));   // que quede pared sobre el hoyito
+  const bH = Math.max(0, Math.min(P.conn_bump, plateT() - 0.8 - depth - 0.2));   // keep wall above the dimple
   if (bH >= 0.2) {
-    const c = Math.max(0.5, Math.min(1.4, tw / 2 - 0.2));                        // radio de la base del resalte
-    const R = (c * c + bH * bH) / (2 * bH);                                      // esfera que da esa base y esa altura
-    const dd = bH + 0.2, R2 = R + 0.1;                                           // hoyito: algo más hondo y ancho
+    const c = Math.max(0.5, Math.min(1.4, tw / 2 - 0.2));                        // radius of the bump base
+    const R = (c * c + bH * bH) / (2 * bH);                                      // sphere giving that base and height
+    const dd = bH + 0.2, R2 = R + 0.1;                                           // dimple: slightly deeper and wider
     const yb = Math.max(c + 1, tLen - 7);
     const sph = (r, x, y, z) => { const g = new THREE.SphereGeometry(r, 28, 18); g.translate(x, y, z); return g; };
     if (kind === 'both' || kind === 'vertical') for (let i = 0; i < P.cols; i++) {
@@ -639,43 +639,43 @@ function connectors(d) {
   return tongues.length ? { pegs: tongues, sockets: grooves, bumps, dimples } : null;
 }
 
-// ---- base: zócalo (marco hueco) o patas unidas por un marco superior.
-// Se imprime aparte y se pega/atornilla debajo del mueble. Coordenadas: X/Y igual que el mueble, Z de 0 (piso) a base_h (cara superior).
+// ---- base: plinth (hollow frame) or legs joined by a top frame.
+// Printed separately and glued/screwed under the cabinet. Coordinates: X/Y same as the cabinet, Z from 0 (floor) to base_h (top face).
 function buildBase() {
   if (P.mode !== 'cabinet' || P.base_type === 'none') return null;
   const d = cabDims();
   const h = P.base_h, ins = Math.min(P.base_inset, d.W / 4, d.D / 4);
   const x0 = ins, y0 = ins, w = d.W - 2 * ins, dd = d.D - 2 * ins;
-  const rw = Math.min(6, w / 3, dd / 3);                       // ancho del marco
+  const rw = Math.min(6, w / 3, dd / 3);                       // frame width
   const frame = (z, ht) => merge([
     box(x0, y0, z, w, rw, ht), box(x0, y0 + dd - rw, z, w, rw, ht),
     box(x0, y0 + rw, z, rw, dd - 2 * rw, ht), box(x0 + w - rw, y0 + rw, z, rw, dd - 2 * rw, ht),
   ]);
   if (P.base_type === 'plinth') return frame(0, h);
-  const rh = Math.min(5, h / 2);                               // alto del marco superior
+  const rh = Math.min(5, h / 2);                               // top frame height
   const ls = Math.min(P.leg_size, w / 3, dd / 3);
   let acc = brush(frame(h - rh, rh));
   const taper = P.base_type.endsWith('taper'), square = P.base_type.startsWith('legs_square');
   const rTop = square ? ls / Math.SQRT2 : ls / 2, rBot = taper ? rTop * 0.6 : rTop;
   for (const [cx, cy] of [[x0 + ls / 2, y0 + ls / 2], [x0 + w - ls / 2, y0 + ls / 2], [x0 + ls / 2, y0 + dd - ls / 2], [x0 + w - ls / 2, y0 + dd - ls / 2]]) {
-    const len = h - rh + 0.5;                                  // entra 0,5 mm en el marco para unirse
-    const g = new THREE.CylinderGeometry(rTop, rBot, len, square ? 4 : 40);   // eje Y, radiusTop en +Y
+    const len = h - rh + 0.5;                                  // sinks 0.5 mm into the frame to join
+    const g = new THREE.CylinderGeometry(rTop, rBot, len, square ? 4 : 40);   // Y axis, radiusTop at +Y
     if (square) g.rotateY(Math.PI / 4);
-    g.rotateX(Math.PI / 2);                                    // eje Z, la parte ancha arriba
+    g.rotateX(Math.PI / 2);                                    // Z axis, wide end on top
     g.translate(cx, cy, len / 2);
     acc = csg(acc, brush(g), ADDITION);
   }
   return acc.geometry;
 }
 
-// ---- escena: instancias de cajones (comparten geometría) y mueble
+// ---- scene: drawer instances (sharing geometry) and cabinet
 let inst = [], cabMeshes = [], baseMeshes = [];
 function buildScene() {
   while (group.children.length) group.remove(group.children[0]);
   inst = []; cabMeshes = []; baseMeshes = [];
   const cab = P.mode === 'cabinet';
   const d = cabDims();
-  // vista previa de varios módulos idénticos pegados (apilados / lado a lado): encajan sin separación
+  // preview of several identical modules joined (stacked / side by side): they fit with no gap
   const nx = cab ? P.mod_x : 1, nz = cab ? P.mod_z : 1;
   for (let mz = 0; mz < nz; mz++) for (let mx = 0; mx < nx; mx++) {
     const mg = new THREE.Group(); mg.position.set(mx * d.W, 0, mz * d.H); group.add(mg);
@@ -692,7 +692,7 @@ function buildScene() {
     if (meshes.cabinet) { const m = new THREE.Mesh(meshes.cabinet.geometry, mats.cabinet); mg.add(m); cabMeshes.push(m); }
     if (meshes.base && mz === 0) { const m = new THREE.Mesh(meshes.base.geometry, mats.base); mg.add(m); baseMeshes.push(m); }
   }
-  group.position.z = meshes.base ? P.base_h : 0;   // el mueble se apoya sobre la base; la base toca el piso
+  group.position.z = meshes.base ? P.base_h : 0;   // the cabinet rests on the base; the base touches the floor
   layout();
 }
 function layout() {
@@ -720,16 +720,16 @@ function frame() {
   controls.update();
 }
 
-// ---------------------------------------------------------------- exportar
+// ---------------------------------------------------------------- export
 const stl = new STLExporter();
-// geometría de una pieza lista para exportar; con "orientar" queda apoyada para imprimir
+// geometry of a part ready to export; with "orient" it lies in print position
 function exportGeometry(key, forceOrient) {
   const src = meshes[key];
   if (!src) return null;
   const g = src.geometry.clone();
   if (forceOrient || $('orient').checked) {
-    // la cara frontal (Y=0, normal -Y) queda hacia arriba y la pieza apoyada sobre su cara de pegado/fondo
-    if (key === 'base') g.rotateX(Math.PI);          // marco superior sobre la cama, patas hacia arriba
+    // the front face (Y=0, normal -Y) faces up and the part rests on its glue/bottom face
+    if (key === 'base') g.rotateX(Math.PI);          // top frame on the bed, legs pointing up
     else if (key !== 'body') g.rotateX(-Math.PI / 2);
     g.computeBoundingBox(); g.translate(0, 0, -g.boundingBox.min.z);
     if (key !== 'body') { const bb = g.boundingBox; g.translate(-bb.min.x, 0, 0); }
@@ -738,38 +738,38 @@ function exportGeometry(key, forceOrient) {
 }
 function exportPart(key, filename) {
   const g = exportGeometry(key);
-  if (!g) { alert('Esta pieza no existe con la configuración actual (sin picaporte agregado).'); return; }
+  if (!g) { alert('This part does not exist with the current settings (no added handle).'); return; }
   const m = new THREE.Mesh(g);
   const data = stl.parse(m, { binary: true });
   const blob = new Blob([data], { type: 'model/stl' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
-const tag = () => `cajon_${P.width}x${P.depth}x${P.height}`;
+const tag = () => `drawer_${P.width}x${P.depth}x${P.height}`;
 $('ex_base').onclick = () => exportPart('base', `base_${P.base_type}_${P.base_h}mm.stl`);
 $('base_type').addEventListener('change', applyMode);
-$('ex_cab').onclick = () => { const d = cabDims(); exportPart('cabinet', `cajonera_${P.cols}x${P.rows}_${d.W.toFixed(0)}x${d.D.toFixed(0)}x${d.H.toFixed(0)}.stl`); };
-$('ex_body').onclick = () => exportPart('body', `${tag()}_cuerpo.stl`);
-$('ex_front').onclick = () => exportPart('front', `${tag()}_frente.stl`);
-$('ex_handle').onclick = () => exportPart('handle', `${tag()}_picaporte_${P.handle_type}.stl`);
+$('ex_cab').onclick = () => { const d = cabDims(); exportPart('cabinet', `cabinet_${P.cols}x${P.rows}_${d.W.toFixed(0)}x${d.D.toFixed(0)}x${d.H.toFixed(0)}.stl`); };
+$('ex_body').onclick = () => exportPart('body', `${tag()}_body.stl`);
+$('ex_front').onclick = () => exportPart('front', `${tag()}_front.stl`);
+$('ex_handle').onclick = () => exportPart('handle', `${tag()}_handle_${P.handle_type}.stl`);
 $('ex_all').onclick = () => {
-  exportPart('body', `${tag()}_cuerpo.stl`);
-  setTimeout(() => exportPart('front', `${tag()}_frente.stl`), 300);
-  if (meshes.handle) setTimeout(() => exportPart('handle', `${tag()}_picaporte_${P.handle_type}.stl`), 600);
+  exportPart('body', `${tag()}_body.stl`);
+  setTimeout(() => exportPart('front', `${tag()}_front.stl`), 300);
+  if (meshes.handle) setTimeout(() => exportPart('handle', `${tag()}_handle_${P.handle_type}.stl`), 600);
 };
 
-// ---------------------------------------------------------------- exportar 3MF con color (formato de Bambu Studio)
-// Cada pieza es un objeto aparte, apoyado para imprimir, con su filamento asignado. Se acomodan en filas sobre la cama.
+// ---------------------------------------------------------------- export 3MF with color (Bambu Studio format)
+// Each part is a separate object, laid out for printing, with its filament assigned. They are arranged in rows on the bed.
 function build3MF() {
   const cab = P.mode === 'cabinet';
   const defs = [
-    ...(cab ? [['cabinet', 'Mueble', P.cab_color]] : []),
+    ...(cab ? [['cabinet', 'Cabinet', P.cab_color]] : []),
     ...(cab && P.base_type !== 'none' ? [['base', 'Base', P.base_color]] : []),
-    ['body', 'Cuerpo del cajón', P.body_color],
-    ['front', 'Frente', P.front_color],
-    ['handle', 'Picaporte', P.handle_color],
+    ['body', 'Drawer body', P.body_color],
+    ['front', 'Front', P.front_color],
+    ['handle', 'Handle', P.handle_color],
   ].filter(([k]) => meshes[k]);
-  const colors = [];                                   // filamentos distintos, en orden
+  const colors = [];                                   // distinct filaments, in order
   const fil = (c) => { c = c.toLowerCase(); let i = colors.indexOf(c); if (i < 0) { colors.push(c); i = colors.length - 1; } return i + 1; };
   const bed = P.bed, gap = 10;
   let x = gap, y = gap, rowH = 0, id = 0;
@@ -780,7 +780,7 @@ function build3MF() {
     g.computeBoundingBox();
     const sz = g.boundingBox.getSize(new THREE.Vector3());
     g.translate(-g.boundingBox.min.x, -g.boundingBox.min.y, 0);
-    // vértices compartidos
+    // shared vertices
     const pos = g.attributes.position, idx = g.index;
     const map = new Map(), verts = [], tris = [];
     const vid = (i) => {
@@ -799,7 +799,7 @@ function build3MF() {
     cfg.push(`<object id="${id}"><metadata key="name" value="${name}"/><metadata key="extruder" value="${fil(color)}"/></object>`);
     x += sz.x + gap; rowH = Math.max(rowH, sz.y);
   }
-  const model = `<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><metadata name="Application">Generador de cajones</metadata><metadata name="BambuStudio:3mfVersion">1</metadata><resources>${objs.join('')}</resources><build>${items.join('')}</build></model>`;
+  const model = `<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><metadata name="Application">Drawer Generator</metadata><metadata name="BambuStudio:3mfVersion">1</metadata><resources>${objs.join('')}</resources><build>${items.join('')}</build></model>`;
   const files = {
     '[Content_Types].xml': strToU8('<?xml version="1.0" encoding="UTF-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>'),
     '_rels/.rels': strToU8('<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>'),
@@ -813,12 +813,12 @@ function export3MF() {
   const r = build3MF();
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([r.data], { type: 'model/3mf' }));
-  a.download = P.mode === 'cabinet' ? `cajonera_${P.cols}x${P.rows}_color.3mf` : `${tag()}_color.3mf`;
+  a.download = P.mode === 'cabinet' ? `cabinet_${P.cols}x${P.rows}_color.3mf` : `${tag()}_color.3mf`;
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 $('ex_3mf').onclick = export3MF;
 
-// Prueba de interferencia: volumen compartido entre un cajón (con su frente y picaporte en espera) y el mueble. Debe dar 0.
+// Interference check: volume shared between a drawer (with its front and handle in place) and the cabinet. Must be 0.
 function fitCheck(col = 0, row = 0) {
   const d = cabDims();
   const ox = P.cab_wall + col * d.px + P.gap / 2, oz = P.cab_wall + row * d.pz + P.gap / 2;
@@ -830,8 +830,8 @@ function fitCheck(col = 0, row = 0) {
   }
   return out;
 }
-// ---------------------------------------------------------------- miniaturas 3D de picaportes y texturas
-// Se construye cada opción una vez con una medida de muestra (frente de 80 × 40) y se dibuja chica con los colores actuales.
+// ---------------------------------------------------------------- 3D thumbnails of handles and textures
+// Each option is built once with a sample size (80 × 40 front) and drawn small with the current colors.
 function withSample(over, fn) {
   const saved = {}; for (const k in over) saved[k] = P[k];
   Object.assign(P, over);
@@ -847,13 +847,13 @@ function initThumbs() {
   const hemi = new THREE.HemisphereLight(0xffffff, 0x445566, 1.2); sc.add(hemi);
   const l1 = new THREE.DirectionalLight(0xffffff, 1.8); l1.position.set(-100, -200, 250); sc.add(l1);
   const l2 = new THREE.DirectionalLight(0xffffff, 0.5); l2.position.set(200, 100, 60); sc.add(l2);
-  // luz rasante con sombras, solo para las texturas: vistas de frente, el relieve se ve por las sombras de los surcos
+  // raking light with shadows, for textures only: seen head-on, the relief shows through the shadows of the grooves
   r.shadowMap.enabled = true;
   const lt = new THREE.DirectionalLight(0xffffff, 2.6);
   lt.position.set(40 - 80, -40, 20 + 80); lt.target.position.set(40, 0, 20); sc.add(lt, lt.target);
   lt.castShadow = true; lt.shadow.mapSize.set(1024, 1024); lt.shadow.bias = -0.0008;
   Object.assign(lt.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 300 });
-  const ocam = new THREE.OrthographicCamera(-20, 20, 15, -15, 1, 400);   // recuadro de 40 × 30 mm centrado en el frente
+  const ocam = new THREE.OrthographicCamera(-20, 20, 15, -15, 1, 400);   // 40 × 30 mm window centered on the front
   ocam.position.set(40, -100, 20); ocam.up.set(0, 0, 1); ocam.lookAt(40, 0, 20);
   const mf = new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.05 });
   const mh = new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.1 });
@@ -866,7 +866,7 @@ function initThumbs() {
     for (const x of [g.front, g.handle]) x?.computeVertexNormals();
     add('handle', h, g.front, g.handle);
   }
-  // bases: un mueble de muestra (1 × 2) simplificado, apoyado sobre cada base
+  // bases: a simplified sample cabinet (1 × 2) resting on each base
   for (const [b] of BASES) {
     const s = withSample({ mode: 'cabinet', cols: 1, rows: 2, base_type: b, base_h: 30, base_inset: 5, leg_size: 14 },
       () => ({ base: buildBase(), dims: cabDims() }));
@@ -893,9 +893,9 @@ function renderThumbs() {
     const isBase = it.kind === 'base';
     const meshes = [new THREE.Mesh(it.front, isBase ? mc : mf)];
     if (it.handle) meshes.push(new THREE.Mesh(it.handle, isBase ? mb : mh));
-    if (isBase) meshes[0].position.set(0, 0, it.lift);   // el mueble de muestra sube sobre la base
+    if (isBase) meshes[0].position.set(0, 0, it.lift);   // the sample cabinet sits on top of the base
     const isTex = it.kind === 'texture';
-    // texturas: de frente, solo el recuadro de relieve, con luz rasante; el resto: luz normal
+    // textures: head-on, relief window only, with raking light; the rest: normal light
     const { hemi, l1, l2, lt, ocam } = thumbState;
     hemi.intensity = isTex ? 0.5 : 1.2; l1.visible = l2.visible = !isTex; lt.visible = isTex;
     meshes.forEach((m) => { m.castShadow = m.receiveShadow = isTex; sc.add(m); });
@@ -908,16 +908,16 @@ function renderThumbs() {
     meshes.forEach((m) => sc.remove(m));
   }
 }
-function startThumbs() { try { initThumbs(); renderThumbs(); } catch (e) { console.error('miniaturas:', e); } }
+function startThumbs() { try { initThumbs(); renderThumbs(); } catch (e) { console.error('thumbnails:', e); } }
 
-// Holgura mínima (mm) entre clavija y hueco a lo largo de toda su altura. Debe ser > 0 (≈ la holgura elegida). null = sin conectores.
-// (Probar el apilado con intersección CSG de dos muebles que se tocan da falsos positivos; por eso se comprueba el perfil analítico.)
+// Minimum clearance (mm) between tongue and groove along its whole height. Must be > 0 (≈ the chosen clearance). null = no connectors.
+// (Testing stacking with a CSG intersection of two touching cabinets gives false positives; so the analytic profile is checked instead.)
 function connectorClearance() {
   const h = connH(); if (P.conn_type === 'none' || h < 1) return null;
-  // la ranura es la lengüeta agrandada `tol` por lado y 0,4 mm más profunda: holgura lateral = tol, holgura en la punta = 0,4
-  return { holguraLateral: P.conn_tol, holguraPunta: 0.4, puntaLengueta: +Math.max(1.5, P.conn_d - 1.6 * h).toFixed(1) };
+  // the groove is the tongue enlarged by `tol` per side and 0.4 mm deeper: side clearance = tol, tip clearance = 0.4
+  return { sideClearance: P.conn_tol, tipClearance: 0.4, tongueTip: +Math.max(1.5, P.conn_d - 1.6 * h).toFixed(1) };
 }
 const meshVolume = (g) => computeMeshVolume(new THREE.Mesh(ni(g.clone())));
 window.__drawer = { P, rebuild, meshes, camera, controls, cabDims, frame, fitCheck, connectorClearance, group, meshVolume, connectors, build3MF };
 rebuild();
-setTimeout(startThumbs, 30);   // después del primer dibujo, para no demorar la carga
+setTimeout(startThumbs, 30);   // after the first draw, so loading is not delayed
